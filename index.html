@@ -750,7 +750,7 @@ function createPickup(x, z, rot, isDay) {
     g.position.set(x, 0, z); g.rotation.y = rot;
     g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(g);
-    buildingColliders.push({ x: x, z: z, w: 2.6, d: 5.6, h: 3 });
+    buildingColliders.push({ x: x, z: z, w: 2.6, d: 5.6, h: 3, pk: true });
     pickups.push({ g: g, gun: gun, mz: mz, fl: fl, flt: 0, x: x, z: z, ammo: MAG, cd: Math.random() * 0.5, burst: 0, rest: 0, reload: 0 });
 }
 
@@ -806,6 +806,32 @@ function fireGun(p, dist) {
     playGun((1.2 - dist / 400) * 0.45);
 }
 
+// Линия видимости: луч от пикапа до дрона не должен пересекать здания
+var sT0 = 0, sT1 = 1;
+function slab(a, d, mn, mx) {
+    if (Math.abs(d) < 1e-6) return a >= mn && a <= mx;
+    var t1 = (mn - a) / d, t2 = (mx - a) / d, t;
+    if (t1 > t2) { t = t1; t1 = t2; t2 = t; }
+    if (t1 > sT0) sT0 = t1; if (t2 < sT1) sT1 = t2;
+    return sT0 <= sT1;
+}
+function losBlocked(ax, ay, az, bx, by, bz) {
+    var i, c, dx = bx - ax, dy = by - ay, dz = bz - az;
+    for (i = 0; i < buildingColliders.length; i++) {
+        c = buildingColliders[i]; if (c.pk || !c.w) continue;
+        sT0 = 0; sT1 = 1;
+        if (slab(ax, dx, c.x - c.w / 2 - 0.3, c.x + c.w / 2 + 0.3) && slab(ay, dy, 0, c.h + 0.5) && slab(az, dz, c.z - c.d / 2 - 0.3, c.z + c.d / 2 + 0.3)) return true;
+    }
+    return false;
+}
+function bulletInBuilding(p) {
+    for (var i = 0; i < buildingColliders.length; i++) {
+        var c = buildingColliders[i]; if (c.pk || !c.w) continue;
+        if (p.y < c.h + 0.5 && Math.abs(p.x - c.x) < c.w / 2 + 0.3 && Math.abs(p.z - c.z) < c.d / 2 + 0.3) return true;
+    }
+    return false;
+}
+
 function updatePickups(dt) {
     var d = drone, i, p, dx, dy, dz, hd, dist;
     for (i = 0; i < pickups.length; i++) {
@@ -814,6 +840,7 @@ function updatePickups(dt) {
         dx = d.pos.x - p.x; dy = d.pos.y - 2.3; dz = d.pos.z - p.z; hd = Math.sqrt(dx * dx + dz * dz);
         dist = Math.sqrt(hd * hd + dy * dy);
         if (dist > GUN_RANGE || dist < 6) continue;
+        if (losBlocked(p.x, 2.3, p.z, d.pos.x, d.pos.y, d.pos.z)) continue; // за стеной — не стреляют
         p.gun.rotation.y = Math.atan2(dx, dz) - p.g.rotation.y;
         p.gun.rotation.x = -Math.atan2(dy, hd);
         if (p.reload > 0) { p.reload -= dt; if (p.reload <= 0) p.ammo = MAG; continue; }
@@ -840,7 +867,7 @@ function updateBullets(dt) {
             }
         }
         if (b.life <= 0) done = true;
-        if (!done) { b.pos.addScaledVector(b.dir, BSPEED * dt); if (b.pos.y < 0) done = true; }
+        if (!done) { b.pos.addScaledVector(b.dir, BSPEED * dt); if (b.pos.y < 0 || bulletInBuilding(b.pos)) done = true; }
         if (b.mesh) { if (done) scene.remove(b.mesh); else { b.mesh.position.copy(b.pos); b.mesh.lookAt(tmpV.copy(b.pos).add(b.dir)); } }
         if (done) bullets.splice(i, 1);
     }
@@ -950,14 +977,14 @@ function createBuilding(x, z, w, d, h, isDay) {
         for (var cw = 0; cw < colsW; cw++) {
             if (!isDay && Math.random() < 0.4) continue;
             var xOffset = -w / 2 + 1.5 + cw * 3;
-            dummy.position.set(x + xOffset, yOffset, z + d / 2 + 0.01); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); windowMatrices.push(dummy.matrix.clone());
-            dummy.position.set(x + xOffset, yOffset, z - d / 2 - 0.01); dummy.rotation.set(0, Math.PI, 0); dummy.updateMatrix(); windowMatrices.push(dummy.matrix.clone());
+            dummy.position.set(x + xOffset, yOffset, z + d / 2 + 0.07); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); windowMatrices.push(dummy.matrix.clone());
+            dummy.position.set(x + xOffset, yOffset, z - d / 2 - 0.07); dummy.rotation.set(0, Math.PI, 0); dummy.updateMatrix(); windowMatrices.push(dummy.matrix.clone());
         }
         for (var cd = 0; cd < colsD; cd++) {
             if (!isDay && Math.random() < 0.4) continue;
             var zOffset = -d / 2 + 1.5 + cd * 3;
-            dummy.position.set(x + w / 2 + 0.01, yOffset, z + zOffset); dummy.rotation.set(0, Math.PI / 2, 0); dummy.updateMatrix(); windowMatrices.push(dummy.matrix.clone());
-            dummy.position.set(x - w / 2 - 0.01, yOffset, z + zOffset); dummy.rotation.set(0, -Math.PI / 2, 0); dummy.updateMatrix(); windowMatrices.push(dummy.matrix.clone());
+            dummy.position.set(x + w / 2 + 0.07, yOffset, z + zOffset); dummy.rotation.set(0, Math.PI / 2, 0); dummy.updateMatrix(); windowMatrices.push(dummy.matrix.clone());
+            dummy.position.set(x - w / 2 - 0.07, yOffset, z + zOffset); dummy.rotation.set(0, -Math.PI / 2, 0); dummy.updateMatrix(); windowMatrices.push(dummy.matrix.clone());
         }
     }
 }
@@ -1065,7 +1092,7 @@ function initThreeBase() {
         renderer.setSize(window.innerWidth, window.innerHeight);
 
         scene = new THREE.Scene();
-        camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, isLow ? 1000 : 2000);
+        camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.25, isLow ? 1000 : 2000);
 
         var isDay = (timeOfDay === 'day');
         occupiedZones = []; vehicles = []; stations = []; buildingColliders = []; windowMatrices = []; transformers = [];
@@ -1176,7 +1203,7 @@ function initThreeBase() {
 
         if (windowMatrices.length > 0) {
             var winGeo = new THREE.PlaneGeometry(1.8, 2.2);
-            var winMat = new THREE.MeshBasicMaterial({ color: isDay ? 0x445566 : 0xffdd66 });
+            var winMat = new THREE.MeshBasicMaterial({ color: isDay ? 0x445566 : 0xffdd66, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
             instancedWindows = new THREE.InstancedMesh(winGeo, winMat, windowMatrices.length);
             for (i = 0; i < windowMatrices.length; i++) instancedWindows.setMatrixAt(i, windowMatrices[i]);
             instancedWindows.instanceMatrix.needsUpdate = true;
@@ -1377,12 +1404,13 @@ function hitAt(x, y, z) {
     var i, v, dx, dz, r, b;
     for (i = 0; i < vehicles.length; i++) {
         v = vehicles[i]; if (!v.alive) continue;
-        dx = x - v.mesh.position.x; dz = z - v.mesh.position.z; r = v.isTruck ? 5 : 3.6;
-        if (dx * dx + dz * dz < r * r && y < (v.isTruck ? 5 : 3.5)) { destroyVehicle(v); triggerCrash(); return true; }
+        dx = Math.abs(x - v.mesh.position.x); dz = Math.abs(z - v.mesh.position.z);
+        if (v.axis !== 'z') { r = dx; dx = dz; dz = r; } // dx — поперёк, dz — вдоль движения
+        if (dx < (v.isTruck ? 1.7 : 1.4) && dz < (v.isTruck ? 4 : 2.5) && y < (v.isTruck ? 3.8 : 2.4)) { destroyVehicle(v); triggerCrash(); return true; }
     }
     for (i = 0; i < buildingColliders.length; i++) {
         b = buildingColliders[i];
-        if (Math.abs(x - b.x) < b.w / 2 + 1 && Math.abs(z - b.z) < b.d / 2 + 1 && y > (b.y0 || 0) - 1.2 && y < b.h + 1.5) {
+        if (Math.abs(x - b.x) < b.w / 2 + 0.4 && Math.abs(z - b.z) < b.d / 2 + 0.4 && y > (b.y0 || 0) - 0.5 && y < b.h + 0.8) {
             if (b.gas) igniteStation(b.gas);
             triggerCrash(); return true;
         }
@@ -1417,7 +1445,7 @@ function animate() {
             if (powerOutageTimer <= 0) restorePower();
         } else {
             for (var i = 0; i < transformers.length; i++) {
-                if (drone.pos.distanceTo(transformers[i].position) < 20) { triggerPowerOutage(); break; }
+                if (drone.pos.distanceTo(transformers[i].position) < 9) { triggerPowerOutage(); break; }
             }
         }
 

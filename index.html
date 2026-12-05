@@ -1224,13 +1224,13 @@ function initThreeBase() {
         }
 
         // Колонны на трассе: КАМАЗы (иногда с автоматчиком) и военный пикап следом
-        var nK = isLow ? 6 : 12;
+        var nK = isLow ? 2 : 4;
         for (var kc = 0; kc < nK; kc++) {
             var kl = Math.random() < 0.5 ? 1 : -1, kz = 280 + Math.random() * 850, ksp = 14 + Math.random() * 8, kx = kl * (3 + Math.random() * 1.2);
             var kam = createKamaz(isDay, Math.random() < 0.5);
             kam.position.set(kx, 0, kz); kam.rotation.y = kl > 0 ? 0 : Math.PI; scene.add(kam);
             vehicles.push({ mesh: kam, axis: 'z', speed: ksp, dir: kl, boundZ: [250, 1150], isTruck: true, alive: true });
-            if (Math.random() < 0.45) {
+            if (Math.random() < 0.25) {
                 var mc = createMilCar(isDay);
                 mc.position.set(kx, 0, kz - kl * 15); mc.rotation.y = kl > 0 ? 0 : Math.PI; scene.add(mc);
                 vehicles.push({ mesh: mc, axis: 'z', speed: ksp, dir: kl, boundZ: [250, 1150], isTruck: false, alive: true });
@@ -1479,12 +1479,12 @@ function drawHornetHUD(d){
     var dpr=Math.min(window.devicePixelRatio||1,2),W=window.innerWidth,H=window.innerHeight;
     if(hCv.width!==Math.round(W*dpr)||hCv.height!==Math.round(H*dpr)){hCv.width=Math.round(W*dpr);hCv.height=Math.round(H*dpr);}
     var c=hCtx;c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
-    var G='#2cff4a',O='#ffa51f',R='#ff5560',B='#1fa8ff',fs=Math.max(11,Math.min(H*0.03,22)),cx=W/2,lx=W*0.175,rx=W*0.826;
+    var G='#2cff4a',O='#ffa51f',R='#ff5560',B='#1fa8ff',fs=Math.max(11,Math.min(H*0.03,22)),cx=W/2,lx=W*0.075,rx=W*0.925;
     c.lineWidth=Math.max(1,H*0.0027);c.textBaseline='middle';c.shadowBlur=4;
     function T(t,x,y,col,sz,al){c.font='bold '+(sz||fs)+'px "Share Tech Mono",monospace';c.fillStyle=col;c.shadowColor=col;c.textAlign=al||'left';c.fillText(t,x,y);}
     function L(x1,y1,x2,y2,col){c.strokeStyle=col;c.shadowColor=col;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();}
     function tape(x,val,side,col,lab){
-        var top=H*0.22,bot=H*0.86,cy=(top+bot)/2+H*0.02,ppu=(bot-top)/20;
+        var top=H*0.14,bot=H*0.88,cy=(top+bot)/2+H*0.02,ppu=(bot-top)/20;
         L(x,top,x,bot,col);
         for(var v=Math.ceil(val-10);v<=val+10;v++){
             var y=cy-(v-val)*ppu;if(y<top||y>bot)continue;
@@ -1497,11 +1497,11 @@ function drawHornetHUD(d){
         L(far,cy,far-side*fs*2.5,cy,G);
         if(side<0){c.fillStyle=O;c.beginPath();c.moveTo(x-fs*0.7,cy);c.lineTo(x-fs*0.1,cy-fs*0.35);c.lineTo(x-fs*0.1,cy+fs*0.35);c.fill();}
     }
-    T('AIRSPD',lx-fs*1.2,H*0.17,G,fs*0.8,'center');T('(m/s)',lx-fs*1.2,H*0.17+fs*0.9,G,fs*0.8,'center');
+    T('AIRSPD',lx-fs*1.2,H*0.075,G,fs*0.8,'center');T('(m/s)',lx-fs*1.2,H*0.075+fs*0.9,G,fs*0.8,'center');
     tape(lx,d.speed,-1,O,function(o){return o>6?R:G;});
     tape(rx,d.pos.y,1,R,function(){return R;});
     // heading tape
-    var hd=((d.yaw*180/Math.PI)%360+360)%360,hw=W*0.3,ppd=hw*2/90,ty=H*0.2,nm=['N','NE','E','SE','S','SW','W','NW'],b0=Math.round(hd/5)*5;
+    var hd=((d.yaw*180/Math.PI)%360+360)%360,hw=W*0.36,ppd=hw*2/100,ty=H*0.085,nm=['N','NE','E','SE','S','SW','W','NW'],b0=Math.round(hd/5)*5;
     for(var k=-10;k<=10;k++){
         var dg=b0+k*5,xx=cx+(dg-hd)*ppd;if(Math.abs(xx-cx)>hw)continue;
         var dm=((dg%360)+360)%360,lab=dm%45===0;
@@ -1514,27 +1514,27 @@ function drawHornetHUD(d){
     T(statusTimer>0?statusText:(lockedT?'TERMINAL GUIDANCE':'MANUAL'),cx,ty+fs*5.4,G,fs*0.8,'center');
     // horizon
     c.save();c.translate(cx,H*0.505+d.pitch*H*0.4);c.rotate(-d.roll);
-    var gy='#e6e6e6',s1=W*0.23,s2=W*0.032,s3=W*0.022,s4=W*0.0085,r=fs*0.45;
+    var gy='#e6e6e6',s1=W*0.40,s2=W*0.032,s3=W*0.022,s4=W*0.0085,r=fs*0.45;
     L(-s1,0,-s2,0,gy);L(s2,0,s1,0,gy);L(-s3,0,-s4-r,0,gy);L(s4+r,0,s3,0,gy);
     c.strokeStyle=G;c.shadowColor=G;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.stroke();
     L(0,-r-fs*0.9,0,-r-fs*0.2,G);c.restore();
     T('x',cx,H*0.55,G,fs,'center');
     // info blocks
     var t=Math.floor(flightTime),p2=function(n){return (n<10?'0':'')+n;};
-    T('T: '+p2(Math.floor(t/3600))+':'+p2(Math.floor(t/60)%60)+':'+p2(t%60),lx+fs*0.3,H*0.24,G);
-    T('GSPD: '+Math.round(d.speed)+'m/s',lx+fs*0.3,H*0.24+fs*1.15,G);
+    T('T: '+p2(Math.floor(t/3600))+':'+p2(Math.floor(t/60)%60)+':'+p2(t%60),lx+fs*0.3,H*0.12,G);
+    T('GSPD: '+Math.round(d.speed)+'m/s',lx+fs*0.3,H*0.12+fs*1.15,G);
     var dst='---';if(lockedT){targetPos(lockedT,tmpV);dst=Math.round(d.pos.distanceTo(tmpV))+'m';}
-    T('DST: '+dst,rx,H*0.24,G,fs,'right');T(OSD_TAG,rx,H*0.24+fs*1.1,G,fs*0.55,'right');
+    T('DST: '+dst,rx,H*0.12,G,fs,'right');T(OSD_TAG,rx,H*0.12+fs*1.1,G,fs*0.55,'right');
     var bat=Math.max(0,18042-Math.floor(flightTime*4));
-    T('v : '+(40.6-flightTime*0.0004).toFixed(1),lx,H*0.80,G,fs*0.9);T('mAh: '+bat,lx,H*0.80+fs*1.05,G,fs*0.9);
-    T('→ '+(bat/18042*103.2).toFixed(1)+' km',lx,H*0.80+fs*2.0,B,fs*0.5);
-    var bx0=lx+W*0.004,bx1=W*0.504,by=H*0.862,eff=Math.max(0,Math.min(10,5+(d.speed-45)/6+Math.sin(flightTime*0.5)*0.4));
+    T('v : '+(40.6-flightTime*0.0004).toFixed(1),lx,H*0.83,G,fs*0.9);T('mAh: '+bat,lx,H*0.83+fs*1.05,G,fs*0.9);
+    T('→ '+(bat/18042*103.2).toFixed(1)+' km',lx,H*0.83+fs*2.0,B,fs*0.5);
+    var bx0=lx+W*0.004,bx1=W*0.52,by=H*0.93,eff=Math.max(0,Math.min(10,5+(d.speed-45)/6+Math.sin(flightTime*0.5)*0.4));
     L(bx0,by,bx1,by,G);
     [0,2.5,5,7.5,10].forEach(function(v){var x=bx0+(bx1-bx0)*v/10;L(x,by,x,by-fs*0.3,G);if(v>0)T(String(v),x,by+fs*0.6,G,fs*0.4,'center');});
     T('m/Ah',bx0,by+fs*0.6,G,fs*0.4);
     c.fillStyle=B;c.shadowColor=B;c.beginPath();c.arc(bx0+(bx1-bx0)*eff/10,by,fs*0.22,0,Math.PI*2);c.fill();
-    T('P:'+(d.pitch*180/Math.PI).toFixed(1)+'°',rx+fs*0.3,H*0.80+fs*0.5,G,fs*0.9,'right');
-    T('R:'+(d.roll*180/Math.PI).toFixed(1)+'°',rx+fs*0.3,H*0.80+fs*1.6,G,fs*0.9,'right');
+    T('P:'+(d.pitch*180/Math.PI).toFixed(1)+'°',rx+fs*0.3,H*0.83+fs*0.5,G,fs*0.9,'right');
+    T('R:'+(d.roll*180/Math.PI).toFixed(1)+'°',rx+fs*0.3,H*0.83+fs*1.6,G,fs*0.9,'right');
 }
 function updateHUD(dt) {
     var d = drone;

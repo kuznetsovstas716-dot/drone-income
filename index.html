@@ -180,6 +180,18 @@ body.touch .dji-osd{transform:scale(.6);transform-origin:top left;width:166.7%;h
 #sts{display:none;margin-top:8px}#sts.on{display:block}#inf{min-width:260px}
 .tab,.it,#vbtn,#inf{transition:.25s,color .6s,border-color .6s}
 </style>
+
+<script>
+window.addEventListener('error', function (e) {
+  if (document.getElementById('droneErrorNotice')) return;
+  var box = document.createElement('div');
+  box.id = 'droneErrorNotice';
+  box.style.cssText = 'position:fixed;z-index:99999;left:12px;right:12px;bottom:12px;padding:14px;background:#260b0b;color:#fff;border:2px solid #ff5544;border-radius:8px;font:14px sans-serif;white-space:normal;overflow-wrap:anywhere';
+  box.textContent = 'Ошибка запуска игры: ' + (e.message || 'не удалось загрузить компонент') + '. Обновите страницу Safari и попробуйте ещё раз.';
+  document.body.appendChild(box);
+});
+</script>
+
 </head>
 <body>
 
@@ -312,7 +324,7 @@ body.touch .dji-osd{transform:scale(.6);transform-origin:top left;width:166.7%;h
     <div id="rotateHint">↻ Поверните телефон горизонтально</div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>if(/electron/i.test(navigator.userAgent)||/[?&]hq=1/.test(location.search)){['postprocessing/EffectComposer','postprocessing/RenderPass','postprocessing/ShaderPass','postprocessing/MaskPass','shaders/CopyShader','shaders/LuminosityHighPassShader','shaders/GammaCorrectionShader','postprocessing/UnrealBloomPass'].forEach(function(p){document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/'+p+'.js"><\/script>');});}</script>
 <script>
 // ============================================
@@ -485,7 +497,8 @@ document.addEventListener('mousemove', function (e) {
 document.addEventListener('keydown', function (e) {
     keys[e.code] = true;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.code) !== -1) e.preventDefault();
-    if (e.code === 'KeyX' && fpvOn && !isDead && droneType === 'hornet') lockTarget();
+    // Не переключаем захват повторно, пока клавиша удерживается.
+    if (e.code === 'KeyX' && !e.repeat && fpvOn && !isDead && droneType === 'hornet') lockTarget();
     if (e.key === 'Escape') closeFPV();
 });
 document.addEventListener('keyup', function (e) { keys[e.code] = false; });
@@ -529,8 +542,13 @@ function setupTouch() {
     function lend(e) { if (!find(e.changedTouches, lid)) return; lid = null; touchLook = false; }
     lz.addEventListener('touchend', lend); lz.addEventListener('touchcancel', lend);
 
-    bl.addEventListener('touchstart', function (e) { e.preventDefault(); if (fpvOn && !isDead && droneType === 'hornet') lockTarget(); }, { passive: false });
-    bl.addEventListener('click', function () { if (fpvOn && !isDead && droneType === 'hornet') lockTarget(); });
+    // Один pointerdown обрабатывает и палец, и мышь. Это исключает
+    // двойное срабатывание touchstart + синтетического click на телефонах.
+    bl.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (fpvOn && !isDead && droneType === 'hornet') lockTarget();
+    }, { passive: false });
 }
 setupTouch();
 
@@ -559,6 +577,8 @@ function lockTarget() {
         var dist = dir.length(); if (dist > 700 || dist < 5) return;
         dir.divideScalar(dist);
         var dot = fwd.dot(dir); if (dot < 0.93) return; // конус ~20° перед камерой
+        // Hornet не захватывает цель, если между камерой и целью есть здание.
+        if (losBlocked(camera.position.x, camera.position.y, camera.position.z, p.x, p.y, p.z)) return;
         var s = dot - dist / 6000; if (s > bs) { bs = s; best = t; }
     }
     vehicles.forEach(function (v) { if (v.alive) test({ kind: 'v', ref: v }); });
@@ -727,6 +747,98 @@ function makeSky(isDay, far) {
         var sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
         sky.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false })));
     }
+}
+
+// ===== Новый район: две жилые башни (бежевый кирпич, синее остекление), магазин, киоск, улица =====
+function drawFacade(emissive, w, h) {
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var g = cv.getContext('2d'), f, b, i, x0, y0;
+    g.fillStyle = emissive ? '#000' : '#cbb89a'; g.fillRect(0, 0, w, h);
+    if (!emissive) { for (i = 0; i < 900; i++) { g.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '90,70,50' : '240,225,195') + ',0.10)'; g.fillRect(Math.random() * w, Math.random() * h, 3, 2); } }
+    for (f = 0; f < 6; f++) for (b = 0; b < 3; b++) {
+        x0 = 14 + b * 60; y0 = f * 64 + 10;
+        if (!emissive) {
+            var gr = g.createLinearGradient(x0, y0, x0 + 44, y0 + 42); gr.addColorStop(0, '#4d78b4'); gr.addColorStop(0.5, '#2c4c80'); gr.addColorStop(1, '#16253f');
+            g.fillStyle = '#1a2230'; g.fillRect(x0 - 2, y0 - 2, 48, 46); g.fillStyle = gr; g.fillRect(x0, y0, 44, 42);
+            g.fillStyle = 'rgba(190,215,255,.22)'; g.beginPath(); g.moveTo(x0, y0 + 30); g.lineTo(x0 + 26, y0); g.lineTo(x0 + 36, y0); g.lineTo(x0, y0 + 42); g.fill();
+            g.fillStyle = '#1a2230'; g.fillRect(x0 + 21, y0, 2, 42);
+            g.fillStyle = '#e8e2d4'; g.fillRect(x0 - 5, y0 + 44, 54, 7); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x0 - 5, y0 + 51, 54, 2);
+        } else if (Math.random() < 0.42) { g.fillStyle = Math.random() < 0.5 ? '#ffd27a' : '#ffe9b0'; g.fillRect(x0, y0, 44, 42); }
+    }
+    if (!emissive) { g.fillStyle = 'rgba(235,222,195,.55)'; for (b = 0; b < 4; b++) g.fillRect(b * 60 + 4, 0, 8, h); }
+    var t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+function signTex(text, bg, fg, w, h) {
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var g = cv.getContext('2d');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = 'bold ' + Math.floor(h * 0.5) + 'px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2);
+    return new THREE.CanvasTexture(cv);
+}
+function footprint(W, D, r) {
+    var w = W / 2, d = D / 2, pts = [], cs = [[w - r, d - r, 0], [-(w - r), d - r, Math.PI / 2], [-(w - r), -(d - r), Math.PI], [w - r, -(d - r), Math.PI * 1.5]], k, j, a;
+    for (k = 0; k < 4; k++) for (j = 0; j <= 3; j++) { a = cs[k][2] + j * Math.PI / 6; pts.push([cs[k][0] + r * Math.cos(a), cs[k][1] + r * Math.sin(a)]); }
+    return pts;
+}
+function wallGeo(W, D, r, h) {
+    var p = footprint(W, D, r), pos = [], uv = [], nor = [], idx = [], n = p.length, i, q, a, b, dx, dz, L, u1, nx, nz, v = h / 18, base;
+    for (i = 0; i < n; i++) {
+        a = p[i]; b = p[(i + 1) % n]; dx = b[0] - a[0]; dz = b[1] - a[1]; L = Math.sqrt(dx * dx + dz * dz); nx = dz / L; nz = -dx / L;
+        if (nx * (a[0] + b[0]) + nz * (a[1] + b[1]) < 0) { nx = -nx; nz = -nz; }
+        u1 = L > 4 ? Math.max(1, Math.round(L / 11.5)) : L / 11.5; base = pos.length / 3;
+        pos.push(a[0], 0, a[1], b[0], 0, b[1], b[0], h, b[1], a[0], h, a[1]); for (q = 0; q < 4; q++) nor.push(nx, 0, nz);
+        uv.push(0, 0, u1, 0, u1, v, 0, v); idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
+function prism(W, D, r, h) {
+    var p = footprint(W, D, r), sp = new THREE.Shape(), i; sp.moveTo(p[0][0], p[0][1]); for (i = 1; i < p.length; i++) sp.lineTo(p[i][0], p[i][1]); sp.closePath();
+    var g = new THREE.ExtrudeGeometry(sp, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); return g;
+}
+function createTowerDistrict(isDay) {
+    var T = THREE, cx = 420, fac = drawFacade(false, 192, 384), tan = new T.MeshLambertMaterial({ color: 0xb9a584 }), dk = new T.MeshLambertMaterial({ color: 0x4a3f36 });
+    function add(m) { m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; }
+    function tower(x, z, W, D, floors) { // квадратный корпус со скруглёнными углами
+        var h = floors * 3, em = drawFacade(true, 192, 384), roof = new T.MeshLambertMaterial({ color: 0x5a4b3c });
+        var wm = new T.MeshStandardMaterial({ map: fac, emissive: isDay ? 0x000000 : 0xffffff, emissiveMap: em, roughness: 0.55, metalness: 0.15, side: T.DoubleSide });
+        var m = add(new T.Mesh(wallGeo(W, D, 3, h), wm)); m.position.set(x, 0, z);
+        function pr(w, d, r, y0, hh, mat) { var o = add(new T.Mesh(prism(w, d, r, hh), mat)); o.position.set(x, y0, z); }
+        pr(W + 0.6, D + 0.6, 3.3, 0, 4, dk); pr(W + 1.4, D + 1.4, 3.7, h, 3.2, tan); pr(W - 5, D - 5, 1.5, h + 3.2, 1.6, roof);
+        for (var k = 0; k < 3; k++) { var an = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 7, 5), new T.MeshLambertMaterial({ color: 0x999999 })); an.position.set(x + (k - 1) * 6, h + 8.5, z + (k % 2 ? 3 : -3)); scene.add(an); }
+        buildingColliders.push({ x: x, z: z, w: W, d: D, h: h + 4 });
+    }
+    tower(cx + 10, -26, 27, 24, 28); tower(cx + 10, 26, 27, 24, 28); // два одинаковых корпуса ЖК
+    var asph = new T.MeshLambertMaterial({ color: isDay ? 0x333333 : 0x080808 }), side = new T.MeshLambertMaterial({ color: isDay ? 0x6e6c68 : 0x141414 });
+    function plane(w, d, x, z, m, y) { var p = new T.Mesh(new T.PlaneGeometry(w, d), m); p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); p.receiveShadow = true; scene.add(p); }
+    function box(w, h, d, x, y, z, m, ry, rz) { var o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.y = ry || 0; o.rotation.z = rz || 0; o.castShadow = true; o.receiveShadow = true; scene.add(o); return o; }
+    var lm = new T.MeshBasicMaterial({ color: 0xffeeaa }), dash = new T.MeshBasicMaterial({ color: isDay ? 0xdddddd : 0x777766 }), pm = new T.MeshLambertMaterial({ color: 0x777c80 }), z, i;
+    plane(14, 340, 372, 0, asph, 0.03); plane(100, 8, 326, 0, asph, 0.03); plane(8, 340, 383, 0, side, 0.04);
+    for (z = -160; z <= 160; z += 10) { var d = new T.Mesh(new T.BoxGeometry(0.25, 0.03, 4), dash); d.position.set(372, 0.06, z); scene.add(d); }
+    function lamp(x, zz, h) {
+        var po = new T.Mesh(new T.CylinderGeometry(0.12, 0.16, h, 6), pm); po.position.set(x, h / 2, zz); scene.add(po);
+        box(2.4, 0.15, 0.3, x - 1, h, zz, pm); box(0.8, 0.2, 0.4, x - 2, h - 0.15, zz, lm);
+    }
+    for (z = -150; z <= 150; z += 30) lamp(385, z, 9);
+    // парковка перед домами: разметка и припаркованные машины
+    var ln = new T.MeshBasicMaterial({ color: isDay ? 0xe6e6e6 : 0x888877 });
+    plane(24, 112, 399, 0, asph, 0.035);
+    for (z = -52; z <= 52; z += 3.2) [[391.5, Math.PI / 2], [406.5, -Math.PI / 2]].forEach(function (q) {
+        var l = new T.Mesh(new T.BoxGeometry(5, 0.03, 0.12), ln); l.position.set(q[0], 0.07, z); scene.add(l);
+        if (Math.random() < (isLow ? 0.3 : 0.55)) { var pc = createCar(false, isDay); pc.position.set(q[0], 0, z + 1.6); pc.rotation.y = q[1]; scene.add(pc); }
+    });
+    // детская площадка между корпусами
+    var yel = new T.MeshLambertMaterial({ color: 0xf2c230 }), red = new T.MeshLambertMaterial({ color: 0xd8402f }), blu = new T.MeshLambertMaterial({ color: 0x2f6fd0 }), wood = new T.MeshLambertMaterial({ color: 0x7a5230 }), sand = new T.MeshLambertMaterial({ color: 0xd9c48a });
+    plane(22, 21, 430, 0, new T.MeshLambertMaterial({ color: 0x3f7d4a }), 0.04); plane(10, 21, 436, 0, new T.MeshLambertMaterial({ color: 0xa64a3a }), 0.05);
+    [-1, 1].forEach(function (s) { box(0.2, 3.2, 0.2, 422.8, 1.6, s * 4.5, yel); box(0.2, 3.2, 0.2, 425.2, 1.6, s * 4.5, yel); }); // качели
+    box(0.25, 0.25, 9.4, 424, 3.2, 0, yel);
+    [-1.3, 1.3].forEach(function (s) { box(0.8, 0.08, 0.35, 424, 1.1, s, blu); box(0.03, 2.1, 0.03, 424, 2.15, s - 0.3, pm); box(0.03, 2.1, 0.03, 424, 2.15, s + 0.3, pm); });
+    box(1.6, 2.4, 1.6, 432, 1.2, -6, yel); box(3.6, 0.12, 0.9, 434.4, 1.15, -6, red, 0, -0.6); box(1.8, 0.1, 1.8, 432, 2.45, -6, red); // горка
+    box(4, 0.35, 4, 428, 0.18, 6, wood); box(3.5, 0.06, 3.5, 428, 0.36, 6, sand); // песочница
+    var cr = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 0.15, 12), blu); cr.position.set(436, 0.6, 5); cr.castShadow = true; scene.add(cr); // карусель
+    var cp = new T.Mesh(new T.CylinderGeometry(0.1, 0.1, 1.2, 6), pm); cp.position.set(436, 0.6, 5); scene.add(cp); box(2.6, 0.1, 0.1, 436, 1.2, 5, red); box(0.1, 0.1, 2.6, 436, 1.2, 5, red);
+    [[420, -10, 0], [420, 10, 0], [440, -10, Math.PI], [440, 10, Math.PI]].forEach(function (b) { // скамейки
+        box(1.8, 0.12, 0.5, b[0], 0.5, b[1], wood, b[2]); box(1.8, 0.5, 0.1, b[0] + (b[2] ? 0.25 : -0.25), 0.85, b[1], wood, b[2]);
+        box(0.1, 0.5, 0.45, b[0], 0.25, b[1] - 0.7, pm); box(0.1, 0.5, 0.45, b[0], 0.25, b[1] + 0.7, pm);
+    });
+    lamp(447, -10, 5); lamp(447, 10, 5); lamp(417, -9, 5); lamp(417, 9, 5);
 }
 
 function createPickup(x, z, rot, isDay) {
@@ -958,20 +1070,69 @@ function restorePower() {
 }
 
 var windowMatrices = [];
+// ===== Улучшенные здания: фасадная текстура, цоколь, парапет, оборудование на крыше, балконы, дома с двускатной крышей =====
+var propB = [], propC = [], propW = [], facTex = null, _po = new THREE.Object3D();
+function pAdd(arr, x, y, z, sx, sy, sz, col, ry) { _po.position.set(x, y, z); _po.scale.set(sx, sy, sz); _po.rotation.set(0, ry || 0, 0); _po.updateMatrix(); arr.push([_po.matrix.clone(), col]); }
+function pB(x, y, z, sx, sy, sz, col) { pAdd(propB, x, y, z, sx, sy, sz, col); }
+function pC(x, y, z, r, h, col) { pAdd(propC, x, y, z, r, h, r, col); }
+function pW(x, y, z, sx, sy, sz, col) { pAdd(propW, x, y, z, sx, sy, sz, col); }
+function flushProps() {
+    [[propB, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff })], [propC, new THREE.CylinderGeometry(1, 1, 1, 10), new THREE.MeshLambertMaterial({ color: 0xffffff })], [propW, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff })]].forEach(function (t) {
+        var a = t[0]; if (!a.length) return; var im = new THREE.InstancedMesh(t[1], t[2], a.length), c = new THREE.Color();
+        a.forEach(function (e, i) { im.setMatrixAt(i, e[0]); im.setColorAt(i, c.setHex(e[1])); });
+        im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.castShadow = !!t[2].isMeshLambertMaterial; im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+    });
+    propB = []; propC = []; propW = [];
+}
+function makeFacadeTex() {
+    var c = document.createElement('canvas'); c.width = c.height = 256; var g = c.getContext('2d'), i, x;
+    g.fillStyle = '#ececec'; g.fillRect(0, 0, 256, 256);
+    for (i = 0; i < 1400; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.07)'; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+    g.fillStyle = 'rgba(0,0,0,.2)'; [43, 128, 213].forEach(function (y) { g.fillRect(0, y - 3, 256, 6); });
+    g.fillStyle = 'rgba(0,0,0,.1)'; for (x = 0; x < 256; x += 64) g.fillRect(x, 0, 2, 256);
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+function scaleBoxUV(g, w, h, d, u) {
+    var uv = g.attributes.uv, dm = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]], f, k, i;
+    for (f = 0; f < 6; f++) for (k = 0; k < 4; k++) { i = f * 4 + k; uv.setXY(i, uv.getX(i) * dm[f][0] / u, uv.getY(i) * dm[f][1] / u); }
+}
+function gableGeo(w, d, rh) {
+    var sp = new THREE.Shape(); sp.moveTo(-w / 2, 0); sp.lineTo(w / 2, 0); sp.lineTo(0, rh); sp.closePath();
+    var g = new THREE.ExtrudeGeometry(sp, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return g;
+}
+function houseDetails(x, z, w, d, h, isDay) {
+    pB(x + w * 0.25, h + 3.6, z - d * 0.1, 0.9, 2.4, 0.9, isDay ? 0x7a5a4a : 0x2a2018); pB(x, 1.1, z + d / 2 + 0.05, 1.3, 2.2, 0.12, isDay ? 0x5a3a22 : 0x1c1208); pB(x, 0.15, z + d / 2 + 0.6, 2.6, 0.3, 1.2, isDay ? 0xaaaaaa : 0x333333);
+    var wc = function () { return isDay ? 0x2c3e55 : (Math.random() < 0.5 ? 0xffcc66 : 0x10141c); };
+    pW(x - w * 0.28, h * 0.55, z + d / 2 + 0.06, 1.5, 1.5, 0.08, wc()); pW(x + w * 0.28, h * 0.55, z + d / 2 + 0.06, 1.5, 1.5, 0.08, wc());
+    pW(x + w / 2 + 0.06, h * 0.55, z - d * 0.2, 0.08, 1.5, 1.5, wc()); pW(x + w / 2 + 0.06, h * 0.55, z + d * 0.2, 0.08, 1.5, 1.5, wc());
+    pW(x - w / 2 - 0.06, h * 0.55, z - d * 0.2, 0.08, 1.5, 1.5, wc()); pW(x - w / 2 - 0.06, h * 0.55, z + d * 0.2, 0.08, 1.5, 1.5, wc());
+}
 function createBuilding(x, z, w, d, h, isDay) {
-    var dayColors = [0x9a9a9a, 0xa0a0a0, 0x888888, 0xb0b0b0, 0x7a8a9a];
-    var nightColors = [0x1a1a1a, 0x151515, 0x0e0e0e, 0x202020, 0x0a0a12];
+    var dayColors = [0xd9d3c4, 0xc4c9cf, 0xb9a98f, 0xcfc0b0, 0xa9b6c4, 0xb87a5c];
+    var nightColors = [0x2a2a2a, 0x222222, 0x1a1a1a, 0x303030, 0x15151f, 0x2a1a14];
     var idx = Math.floor(Math.random() * dayColors.length);
     var col = isDay ? dayColors[idx] : nightColors[idx];
-    var bMat = new THREE.MeshLambertMaterial({ color: col, emissive: isDay ? 0x000000 : col, emissiveIntensity: isDay ? 0 : 0.15 });
-    var base = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMat);
+    facTex = facTex || makeFacadeTex();
+    var bMat = new THREE.MeshLambertMaterial({ color: col, map: facTex, emissive: isDay ? 0x000000 : col, emissiveIntensity: isDay ? 0 : 0.15 });
+    var bg = new THREE.BoxGeometry(w, h, d); scaleBoxUV(bg, w, h, d, 12); var base = new THREE.Mesh(bg, bMat);
     base.position.set(x, h / 2, z); base.castShadow = true; base.receiveShadow = true; scene.add(base);
     var roofMat = new THREE.MeshLambertMaterial({ color: isDay ? 0x404040 : 0x050505, emissive: isDay ? 0x000000 : 0x050505, emissiveIntensity: isDay ? 0 : 0.15 });
     var roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.4, d + 0.4), roofMat);
     roof.position.set(x, h, z); roof.castShadow = true; roof.receiveShadow = true; scene.add(roof);
 
+    var dk = isDay ? 0x555a60 : 0x15171a, lt = isDay ? 0xcfcfcf : 0x2a2a2a, gl = isDay ? 0x88aabb : 0x1a2a33, k;
+    pB(x, 1.5, z, w + 0.5, 3, d + 0.5, dk); // цокольный этаж
+    pB(x, h + 0.7, z + d / 2, w + 0.4, 1, 0.3, lt); pB(x, h + 0.7, z - d / 2, w + 0.4, 1, 0.3, lt); pB(x + w / 2, h + 0.7, z, 0.3, 1, d + 0.4, lt); pB(x - w / 2, h + 0.7, z, 0.3, 1, d + 0.4, lt); // парапет
+    for (k = 0; k < 2 + Math.floor(Math.random() * 3); k++) { var sy = 1.2 + Math.random() * 1.6; pB(x + (Math.random() - 0.5) * (w - 6), h + 0.2 + sy / 2, z + (Math.random() - 0.5) * (d - 6), 1.5 + Math.random() * 2.5, sy, 1.5 + Math.random() * 1.5, dk); } // кондиционеры, вентиляция
+    pB(x - w / 4, h + 2, z - d / 4, 4, 3.6, 4, lt); // шахта лифта
+    if (Math.random() < 0.4) pC(x + w / 4, h + 2.2, z + d / 4, 1.6, 4, 0x6b7077); // водяной бак
+    pC(x + w / 2 - 2, h + 5.2, z + d / 2 - 2, 0.08, 10, 0x888888); // антенна
     var floors = Math.floor(h / 4), colsW = Math.floor(w / 3), colsD = Math.floor(d / 3);
     var dummy = new THREE.Object3D();
+    if (!isLow && Math.random() < 0.35) for (var bf = 1; bf < floors; bf++) for (var bc = 0; bc < colsW; bc += 2) { // балконы
+        var bxx = x - w / 2 + 1.5 + bc * 3;
+        [1, -1].forEach(function (sg) { pB(bxx, bf * 4 - 1.6, z + sg * (d / 2 + 0.5), 2.2, 0.15, 1, lt); pB(bxx, bf * 4 - 1, z + sg * (d / 2 + 1), 2.2, 0.9, 0.06, gl); });
+    }
     for (var f = 1; f < floors; f++) {
         var yOffset = f * 4;
         for (var cw = 0; cw < colsW; cw++) {
@@ -1228,8 +1389,8 @@ function initThreeBase() {
                 buildingColliders.push({ x: hpx, z: hpz, w: hw, d: hd, h: hh2 });
                 var box = new THREE.Mesh(new THREE.BoxGeometry(hw, hh2, hd), houseMat);
                 box.position.set(hpx, hh2 / 2, hpz); box.castShadow = true; box.receiveShadow = true; scene.add(box);
-                var hroof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(hw, hd) * 0.75, 5, 4), houseRoofMat);
-                hroof.rotation.y = Math.PI / 4; hroof.position.set(hpx, hh2 + 2.5, hpz); hroof.castShadow = true; hroof.receiveShadow = true; scene.add(hroof);
+                var hroof = new THREE.Mesh(gableGeo(hw + 1.2, hd + 1.2, 4), houseRoofMat);
+                hroof.position.set(hpx, hh2, hpz); houseDetails(hpx, hpz, hw, hd, hh2, isDay); hroof.castShadow = true; hroof.receiveShadow = true; scene.add(hroof);
             }
         }
 
@@ -1279,6 +1440,8 @@ function initThreeBase() {
             instBulbs.instanceMatrix.needsUpdate = true; scene.add(instBulbs);
         }
 
+        flushProps();
+        createTowerDistrict(isDay);
         // Пикапы с ДШК на обочинах трассы
         var pks = [[9.3, 380, 0], [-9.3, 470, Math.PI], [9.3, 570, 0], [-9.3, 660, Math.PI], [9.3, 750, 0], [-9.3, 840, Math.PI], [9.3, 940, 0], [-9.3, 1040, Math.PI]];
         pks.slice(0, isLow ? 3 : 4).forEach(function (q) { createPickup(q[0], q[1], q[2], isDay); });
